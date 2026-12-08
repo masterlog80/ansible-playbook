@@ -1271,12 +1271,29 @@
         password_lock: true
         state: present
 
+    # Keep the AI account's SSH directory private and owned by the account.
+    - name: Ensure {{ ai_access_user }}'s SSH directory has secure ownership and permissions
+      ansible.builtin.file:
+        path: "/home/{{ ai_access_user }}/.ssh"
+        state: directory
+        owner: "{{ ai_access_user }}"
+        group: "{{ ai_access_user }}"
+        mode: "0700"
+
     - name: Install local-AI SSH public key
       ansible.posix.authorized_key:
         user: "{{ ai_access_user }}"
         key: "{{ ai_access_ssh_public_key }}"
         key_options: "no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-user-rc"
         state: present
+
+    - name: Ensure {{ ai_access_user }}'s authorized_keys has secure ownership and permissions
+      ansible.builtin.file:
+        path: "/home/{{ ai_access_user }}/.ssh/authorized_keys"
+        state: file
+        owner: "{{ ai_access_user }}"
+        group: "{{ ai_access_user }}"
+        mode: "0600"
 
     - name: Grant the AI account passwordless full sudo
       ansible.builtin.copy:
