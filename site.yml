@@ -87,6 +87,16 @@
   # In Semaphore, these must be configured as secret variables of type
   # "Variable" (Ansible extra vars), not secret environment variables.
   pre_tasks:
+    - name: Require exactly one lorenzo SSH access group per managed host
+      ansible.builtin.assert:
+        that:
+          - (group_names | intersect(['lorenzo_access', 'lorenzo_password_access']) | length) == 1
+        fail_msg: >-
+          Host {{ inventory_hostname }} must belong to exactly one of
+          [lorenzo_access] or [lorenzo_password_access] before the baseline
+          can harden SSH access.
+      tags: [baseline, users]
+
     - name: Ensure password hashes are provided (as crypt hashes, not plaintext)
       ansible.builtin.assert:
         that:
@@ -457,28 +467,23 @@
         validate: visudo -cf %s
       tags: [baseline, users]
 
-    # GitHub is the primary key source. If it is unreachable and literal
-    # fallback keys were provided (additional_authorized_keys), a failure here
-    # is tolerated; with no fallback keys it still fails the run — which is the
-    # safe outcome, because SSH password auth is disabled further below and
-    # continuing without any key would lock the node out.
-    - name: Add SSH public key from GitHub for {{ admin_user }}
-      ansible.posix.authorized_key:
-        user: "{{ admin_user }}"
-        key: "https://github.com/{{ admin_github_user }}.keys"
-        state: present
-      register: github_key
-      failed_when: github_key is failed and (additional_authorized_keys | length) == 0
+    # The inventory group selects a literal public key from group_vars.
+    # The private key (and any passphrase) stays on the SSH client.
+    - name: Verify Lorenzo's SSH public key is configured
+      ansible.builtin.assert:
+        that:
+          - lorenzo_ssh_public_key is defined
+          - lorenzo_ssh_public_key is match('^ssh-rsa ')
+        fail_msg: >-
+          Define lorenzo_ssh_public_key in the host's selected group_vars file
+          ([lorenzo_access] or [lorenzo_password_access]).
       tags: [baseline, users]
 
-    - name: Add additional SSH public keys for {{ admin_user }}
+    - name: Install Lorenzo's SSH public key for {{ admin_user }}
       ansible.posix.authorized_key:
         user: "{{ admin_user }}"
-        key: "{{ item }}"
+        key: "{{ lorenzo_ssh_public_key }}"
         state: present
-      loop: "{{ additional_authorized_keys }}"
-      loop_control:
-        label: "{{ item.split(' ')[-1] }}"
       tags: [baseline, users]
 
     - name: Set root's shell to zsh

@@ -71,25 +71,26 @@ Every operation below runs with `become: true` (root privilege for the task, obt
 35. **Create admin user** `{{ admin_user }}` (`lorenzo`) — shell `/bin/zsh`, home directory created, password set from `admin_user_password_hash` (used for local console login only)
 36. **Set root password** from `root_password_hash`
 37. **Grant the admin user sudo** (`/etc/sudoers.d/lorenzo`, validated with `visudo -cf`): `ALL=(ALL) ALL` plus `Defaults:lorenzo rootpw` — sudo authenticates with the **root** password; there is no `NOPASSWD`
-38. **Add SSH public key from GitHub** for `{{ admin_user }}` — fetched from `https://github.com/<admin_github_user>.keys` (a fetch failure is tolerated only when `additional_authorized_keys` provides fallback keys; otherwise the run stops here, before SSH password auth is disabled)
-39. **Add additional SSH public keys** for `{{ admin_user }}` from `additional_authorized_keys` (no-op when the list is empty)
-40. **Set root's shell to zsh** (for local/console use only — root never gets SSH access after bootstrap)
-41. **Read the passwd database** (`getent`)
-42. **Determine non-root / non-admin regular users to remove** — any account with UID ≥ 1000 other than `nobody`, `{{ admin_user }}`, and `{{ ai_access_user | default('') }}` (e.g. a default `ubuntu`/`orangepi` user)
-43. **Gracefully stop processes** for users about to be deleted (`SIGTERM`; "no matching process" is not an error)
-44. **Wait briefly** (3 seconds) for those processes to exit
-45. **Force-kill remaining processes** for the same users (`SIGKILL`; same tolerance)
-46. **Remove those users and their home directories**
+38. **Verify the selected literal public SSH key is configured** — the pre-task requires `lorenzo_ssh_public_key` to be defined and to contain an RSA public key.
+39. **Select the key through inventory group variables** — `[lorenzo_access]` loads the key for GitHub key ID `169939137` (no passphrase); `[lorenzo_password_access]` loads the public half of key ID `169942370` (passphrase-protected). The pre-task fails before host changes unless the host belongs to exactly one of these groups.
+40. **Install the selected public key** for `{{ admin_user }}` from `lorenzo_ssh_public_key` with `ansible.posix.authorized_key`; other existing authorized keys are left intact. No GitHub API request is made during the playbook run.
+41. **Set root's shell to zsh** (for local/console use only — root never gets SSH access after bootstrap)
+42. **Read the passwd database** (`getent`)
+43. **Determine non-root / non-admin regular users to remove** — any account with UID ≥ 1000 other than `nobody`, `{{ admin_user }}`, and `{{ ai_access_user | default('') }}` (e.g. a default `ubuntu`/`orangepi` user)
+44. **Gracefully stop processes** for users about to be deleted (`SIGTERM`; "no matching process" is not an error)
+45. **Wait briefly** (3 seconds) for those processes to exit
+46. **Force-kill remaining processes** for the same users (`SIGKILL`; same tolerance)
+47. **Remove those users and their home directories**
 
 ### 10. SSH lockdown
-47. **Disable root SSH login entirely** (`PermitRootLogin no`) → notifies **Restart sshd**. After this task completes on a given node, root can never SSH in again — the *only* time root ever connects over SSH is the one-time bootstrap run on a brand-new node, before this task first executes.
-48. **Disable SSH password authentication** (`PasswordAuthentication no`) → **Restart sshd**
-49. **Ensure public-key authentication is enabled** (`PubkeyAuthentication yes`, explicit) → **Restart sshd**
-50. **Disable keyboard-interactive authentication** (`KbdInteractiveAuthentication no` — closes a PAM gap that `PasswordAuthentication no` alone doesn't close) → **Restart sshd**
-51. **Disable challenge-response authentication** (`ChallengeResponseAuthentication no`, legacy alias for the same thing, for older OpenSSH) → **Restart sshd**
-52. **Disable empty-password logins** (`PermitEmptyPasswords no`) → **Restart sshd**
-53. **Restrict SSH logins to `{{ admin_user }}` and, on `[ai_access]` hosts, `{{ ai_access_user }}`** (`AllowUsers lorenzo [ai]`) → **Restart sshd**
-54. **Raise `MaxAuthTries` to 20 for `{{ admin_user }}`** (a `Match User lorenzo` block appended at the true end of `sshd_config`) — avoids sshd dropping the connection with "too many authentication failures" before it reaches a valid key, which can happen when an SSH agent offers many keys → **Restart sshd**
+48. **Disable root SSH login entirely** (`PermitRootLogin no`) → notifies **Restart sshd**. After this task completes on a given node, root can never SSH in again — the *only* time root ever connects over SSH is the one-time bootstrap run on a brand-new node, before this task first executes.
+49. **Disable SSH password authentication** (`PasswordAuthentication no`) → **Restart sshd**
+50. **Ensure public-key authentication is enabled** (`PubkeyAuthentication yes`, explicit) → **Restart sshd**
+51. **Disable keyboard-interactive authentication** (`KbdInteractiveAuthentication no` — closes a PAM gap that `PasswordAuthentication no` alone doesn't close) → **Restart sshd**
+52. **Disable challenge-response authentication** (`ChallengeResponseAuthentication no`, legacy alias for the same thing, for older OpenSSH) → **Restart sshd**
+53. **Disable empty-password logins** (`PermitEmptyPasswords no`) → **Restart sshd**
+54. **Restrict SSH logins to `{{ admin_user }}` and, on `[ai_access]` hosts, `{{ ai_access_user }}`** (`AllowUsers lorenzo [ai]`) → **Restart sshd**
+55. **Raise `MaxAuthTries` to 20 for `{{ admin_user }}`** (a `Match User lorenzo` block appended at the true end of `sshd_config`) — avoids sshd dropping the connection with "too many authentication failures" before it reaches a valid key, which can happen when an SSH agent offers many keys → **Restart sshd**
 
 ### 11. Zsh — for every user in `zsh_users` (default: `{{ admin_user }}` and `root`)
 55. **Check for the actual Oh My Zsh startup script** (`.oh-my-zsh/oh-my-zsh.sh`) for each user, rather than merely checking whether the directory exists
@@ -152,7 +153,7 @@ Each runs after PLAY 3, only on hosts in its matching inventory group (`[role_1]
 
 ## Notes on ordering that matter
 
-- **SSH lockdown (baseline steps 47–54) runs *after* user creation, password setup, sudo rules and key import (steps 34–39).** This is deliberate: the very first run on a brand-new node connects as `root` + password (since `{{ admin_user }}` doesn't exist yet to connect as), and that run needs to create `{{ admin_user }}`, install its key, set the passwords and sudo rules *before* disabling root SSH — otherwise the node would be locked out mid-run. See README's "SSH access" section for the full two-phase credential model.
+- **SSH lockdown (baseline steps 48–55) runs *after* user creation, password setup, sudo rules and key installation (steps 38–40).** This is deliberate: the very first run on a brand-new node connects as `root` + password (since `{{ admin_user }}` doesn't exist yet to connect as), and that run needs to create `{{ admin_user }}`, install its key, set the passwords and sudo rules *before* disabling root SSH — otherwise the node would be locked out mid-run. See README's "SSH access" section for the full two-phase credential model.
 - **The `Match User {{ admin_user }}` MaxAuthTries block (step 54) is always the last thing appended to `sshd_config`.** Any future task that edits `sshd_config` must come *before* it (or use `insertafter`/an anchor to a known earlier directive) — anything appended after it via a bare `blockinfile`/`lineinfile` default (EOF) would be incorrectly scoped inside that `Match` block instead of applying globally. Step 53 (`AllowUsers`) already does this correctly, anchored with `insertafter: '^PasswordAuthentication'`.
 - **A host can belong to more than one role group** (`k3s_nodes`, `docker_nodes`, `k3s_master`, `nvme_present`, `role_1`–`role_3`), and gets every matching play in order. K3S installation is performed only in `[k3s_master]`; `[k3s_nodes]` is reserved for worker/agent nodes, whose installation and cluster joining are not automated by this playbook.
 
