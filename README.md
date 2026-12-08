@@ -22,6 +22,7 @@ An Ansible playbook that bootstraps a fleet of Debian/Ubuntu nodes from a fresh 
 - 🔇 **Disabled services** – `sysstat` (+ its logs) and `nvmf-autoconnect`
 - 👤 **User management** – deletes stray non-admin users, creates the admin user, sets root's password
 - 🤖 **Local AI access** – `[ai_access]` provisions a dedicated `ai` account with its own SSH public key and full passwordless sudo
+- 🔑 **Lorenzo SSH access** – choose exactly one inventory group, `[lorenzo_access]` or `[lorenzo_password_access]`, to install the corresponding static public key for the `lorenzo` admin account
 - 🔒 **SSH lockdown** – key-only, no root login, `AllowUsers`, and the companion hardening that closes what those two settings alone leave open. See "Security" below
 - 🔐 **Console login** – password-authenticated (no autologin)
 - 🖥️ **Oh My Zsh** – Powerlevel10k + a full plugin set, for every user in `zsh_users`
@@ -79,11 +80,12 @@ ansible-playbook site.yml --tags ai_access  # provision AI access on opted-in ho
 | `timezone` | `Asia/Tokyo` | |
 | `dns_servers` / `dns_search_domain` | — | `systemd-resolved` config |
 | `admin_user` | `lorenzo` | Admin account; its SSH key is selected by inventory group |
+| `lorenzo_ssh_public_key` | `group_vars/lorenzo_access.yml` or `group_vars/lorenzo_password_access.yml` | Static public key selected by the host's SSH access group |
 | `ai_access_user` / `ai_access_ssh_public_key` | `ai` / `group_vars/ai_access.yml` | Dedicated AI account and SSH public key, loaded only for `[ai_access]` hosts |
 | `zsh_users` | `lorenzo` + `root` | Who gets Oh My Zsh |
 | `subnet_prefix` / `gateway` | `24` / `192.168.10.1` | Static IP defaults |
 
-Per-role files: `group_vars/ai_access.yml` (AI username and public SSH key), `group_vars/k3s_master.yml` (K3S version/control-plane flags, taint effect, `fluxcd_version`, `helm_version`), `docker_nodes.yml` (`docker_channel`, `docker_packages`), and `nvme_present` role defaults (`nvme_device`, `nvme_partition`, `nvme_mount_path`). `group_vars/k3s_nodes.yml` configures the agent endpoint/version/data directory; supply `k3s_agent_token` only through encrypted Ansible Vault or Semaphore's secret Variable Group. `host_vars/<node>.yml` overrides `static_ip` per host.
+SSH access files: `group_vars/lorenzo_access.yml` and `group_vars/lorenzo_password_access.yml` each define `lorenzo_ssh_public_key`; assign every managed host to exactly one corresponding inventory group. These files contain public keys only. `group_vars/ai_access.yml` defines the AI username and public SSH key. Per-role files also include `group_vars/k3s_master.yml` (K3S version/control-plane flags, taint effect, `fluxcd_version`, `helm_version`), `docker_nodes.yml` (`docker_channel`, `docker_packages`), and `nvme_present` role defaults (`nvme_device`, `nvme_partition`, `nvme_mount_path`). `group_vars/k3s_nodes.yml` configures the agent endpoint/version/data directory; supply `k3s_agent_token` only through encrypted Ansible Vault or Semaphore's secret Variable Group. `host_vars/<node>.yml` overrides `static_ip` per host.
 
 ---
 
