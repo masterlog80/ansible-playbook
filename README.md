@@ -132,7 +132,7 @@ ansible-playbook site.yml --ask-vault-pass --ask-become-pass
 
 The run fails fast if either hash is missing or isn't a real crypt hash. `additional_authorized_keys` in the vault gives a fallback if GitHub is unreachable when fetching `lorenzo`'s key.
 
-**Local AI account:** add a host to `[ai_access]` in `inventory/hosts.ini` to provision the `ai` account. Its public key lives in `group_vars/ai_access.yml`; the matching encrypted private key and passphrase must stay on the AI machine and must never be committed. The account is a full administrator (`sudo` group plus `NOPASSWD: ALL`), so possession or use of its key grants root-equivalent access. Its authorized key disables agent forwarding, TCP forwarding, X11 forwarding and user RC execution, while retaining normal shell/PTY access.
+**Local AI account:** add a host to `[ai_access]` in `inventory/hosts.ini` to provision the `ai` account. Its RSA 4096-bit public key lives in `group_vars/ai_access.yml`; the matching encrypted private key and strong passphrase must stay on the AI machine and must never be committed. Keep the private key encrypted and load it into a dedicated `ssh-agent` when needed. The account is a full administrator (`sudo` group plus `NOPASSWD: ALL`), so possession or use of its key grants root-equivalent access. Its authorized key disables agent forwarding, TCP forwarding, X11 forwarding and user RC execution, while retaining normal shell/PTY access.
 
 ---
 
