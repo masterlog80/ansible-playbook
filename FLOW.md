@@ -71,8 +71,9 @@ Every operation below runs with `become: true` (root privilege for the task, obt
 35. **Create admin user** `{{ admin_user }}` (`lorenzo`) — shell `/bin/zsh`, home directory created, password set from `admin_user_password_hash` (used for local console login only)
 36. **Set root password** from `root_password_hash`
 37. **Grant the admin user sudo** (`/etc/sudoers.d/lorenzo`, validated with `visudo -cf`): `ALL=(ALL) ALL` plus `Defaults:lorenzo rootpw` — sudo authenticates with the **root** password; there is no `NOPASSWD`
-38. **Add SSH public key from GitHub** for `{{ admin_user }}` — fetched from `https://github.com/<admin_github_user>.keys` (a fetch failure is tolerated only when `additional_authorized_keys` provides fallback keys; otherwise the run stops here, before SSH password auth is disabled)
-39. **Add additional SSH public keys** for `{{ admin_user }}` from `additional_authorized_keys` (no-op when the list is empty)
+38. **Fetch GitHub's public SSH keys** from `https://api.github.com/users/masterlog80/keys` on the Ansible controller.
+39. **Select and verify the key by GitHub key ID** — `[lorenzo_access]` selects ID `169939137` (no passphrase); `[lorenzo_password_access]` selects ID `169942370` (passphrase-protected). The pre-task fails before host changes unless the host belongs to exactly one of these groups.
+40. **Install the selected public key** for `{{ admin_user }}` with `ansible.posix.authorized_key`; other existing authorized keys are left intact.
 41. **Set root's shell to zsh** (for local/console use only — root never gets SSH access after bootstrap)
 42. **Read the passwd database** (`getent`)
 43. **Determine non-root / non-admin regular users to remove** — any account with UID ≥ 1000 other than `nobody`, `{{ admin_user }}`, and `{{ ai_access_user | default('') }}` (e.g. a default `ubuntu`/`orangepi` user)
