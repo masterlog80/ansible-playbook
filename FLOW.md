@@ -71,9 +71,9 @@ Every operation below runs with `become: true` (root privilege for the task, obt
 35. **Create admin user** `{{ admin_user }}` (`lorenzo`) — shell `/bin/zsh`, home directory created, password set from `admin_user_password_hash` (used for local console login only)
 36. **Set root password** from `root_password_hash`
 37. **Grant the admin user sudo** (`/etc/sudoers.d/lorenzo`, validated with `visudo -cf`): `ALL=(ALL) ALL` plus `Defaults:lorenzo rootpw` — sudo authenticates with the **root** password; there is no `NOPASSWD`
-38. **Fetch GitHub's public SSH keys** from `https://api.github.com/users/masterlog80/keys` on the Ansible controller.
-39. **Select and verify the key by GitHub key ID** — `[lorenzo_access]` selects ID `169939137` (no passphrase); `[lorenzo_password_access]` selects ID `169942370` (passphrase-protected). The pre-task fails before host changes unless the host belongs to exactly one of these groups.
-40. **Install the selected public key** for `{{ admin_user }}` with `ansible.posix.authorized_key`; other existing authorized keys are left intact.
+38. **Verify the selected literal public SSH key is configured** — the pre-task requires `lorenzo_ssh_public_key` to be defined and to contain an RSA public key.
+39. **Select the key through inventory group variables** — `[lorenzo_access]` loads the key for GitHub key ID `169939137` (no passphrase); `[lorenzo_password_access]` loads the public half of key ID `169942370` (passphrase-protected). The pre-task fails before host changes unless the host belongs to exactly one of these groups.
+40. **Install the selected public key** for `{{ admin_user }}` from `lorenzo_ssh_public_key` with `ansible.posix.authorized_key`; other existing authorized keys are left intact. No GitHub API request is made during the playbook run.
 41. **Set root's shell to zsh** (for local/console use only — root never gets SSH access after bootstrap)
 42. **Read the passwd database** (`getent`)
 43. **Determine non-root / non-admin regular users to remove** — any account with UID ≥ 1000 other than `nobody`, `{{ admin_user }}`, and `{{ ai_access_user | default('') }}` (e.g. a default `ubuntu`/`orangepi` user)
