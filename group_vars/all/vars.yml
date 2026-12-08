@@ -14,7 +14,6 @@ packages:
   - curl
   - iputils-ping
   - dnsutils
-  - ssh-import-id
   - avahi-daemon
   - usb-modeswitch
   - usb-modeswitch-data
@@ -75,12 +74,6 @@ ntp_fallback: ntp.ubuntu.com
 # Admin user
 # ---------------------------------------------------------------------------
 admin_user: lorenzo
-admin_github_user: masterlog80
-
-# Extra literal SSH public keys installed for admin_user in addition to the
-# GitHub-published ones. Optional; lets a run still succeed in adding a way in
-# when github.com is unreachable. Override in the vault file / a Variable Group.
-additional_authorized_keys: []
 
 # NOTE: root_password_hash and admin_user_password_hash (required — see the
 # assert at the top of the user-management section in site.yml) are
