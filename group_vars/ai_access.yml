@@ -1,0 +1,7 @@
+---
+# Dedicated SSH identity for the local AI.
+# The public key is safe to store in this repository; NEVER commit its private
+# key or passphrase. The private key must remain on the local-AI host.
+# Key type: RSA 4096-bit. Keep the private key encrypted with a strong passphrase.
+ai_access_user: ai
+ai_access_ssh_public_key: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDCAIA89MRjG2leSWUrbrP/yTxIVitK7KQUUk6fKvStmt9hbhAZt/V5PBgZU6Ls8ABiABMn3ONRcopQRqKGPSK97SWg6rKLqt5f+c9f/4DahSYgFn4IOLYK66q1wV+Ol4w0qqPEFJNZpip1zXXm/JEeOgRwC6w9RUkF3Sm6ANLAzGABoFvDxNYcqBKlczARJfkHnOSu4r0c1GL3S595+OTsa/2jGBdWmvEtC62XTLWR9L9VQNQ40tMkMUSFFjBakCwgKrmZMZCO6oMGWg6tkc8E33sn/4NOlAtYsEm7YmGBLvGGXYdeOVk5i+Ln9wV/CAtVj3YM7M497XA+TDxnHh6/pAzCFi7E5KVpReiSceyexeIQk0eKO3kdKhsrTBj4PY7kka4TkN+WYHwXtU4bPI++2Bu+Lj23fcgr9n8yY6QETsCp3US7M1frhF33JwganmmZzh8Fy5yS4hp/yIuXytBWcaex0lkJ+GVr5hJhjOI9a1a826Aut/yKwrYiQzudIzDjnByLU4v0iG6p5RPy/juSMiMHxCqvEa9jCGKeHBoA/7XpO8z0DUpZ3IWv0ClB4YUbrHA13OBd1ncw2Dc8AwZ7bfKFLsmb7qgnSh5ByydwqgNxEN1fF8BwCRznX1WbG81cfkXDqABv/RwmwCF+/L+qQE0Tvx1RiVOTyAtEL+J4Zw== local-ai-rsa4096"

@@ -21,6 +21,7 @@ An Ansible playbook that bootstraps a fleet of Debian/Ubuntu nodes from a fresh 
 - 🔌 **udev rules** – GSM modem (Qualcomm) + UPS (OMRON, APC)
 - 🔇 **Disabled services** – `sysstat` (+ its logs) and `nvmf-autoconnect`
 - 👤 **User management** – deletes stray non-admin users, creates the admin user, sets root's password
+- 🤖 **Local AI access** – `[ai_access]` provisions a dedicated `ai` account with its own SSH public key and full passwordless sudo
 - 🔒 **SSH lockdown** – key-only, no root login, `AllowUsers`, and the companion hardening that closes what those two settings alone leave open. See "Security" below
 - 🔐 **Console login** – password-authenticated (no autologin)
 - 🖥️ **Oh My Zsh** – Powerlevel10k + a full plugin set, for every user in `zsh_users`
@@ -60,6 +61,7 @@ ansible-playbook site.yml --check --diff     # dry run
 ansible-playbook site.yml                    # apply baseline + roles for every host
 ansible-playbook site.yml --limit node4      # just one host
 ansible-playbook site.yml --tags docker      # just one role, all hosts in it
+ansible-playbook site.yml --tags ai_access  # provision AI access on opted-in hosts
 ```
 
 ---
@@ -74,10 +76,11 @@ ansible-playbook site.yml --tags docker      # just one role, all hosts in it
 | `timezone` | `Asia/Tokyo` | |
 | `dns_servers` / `dns_search_domain` | — | `systemd-resolved` config |
 | `admin_user` / `admin_github_user` | `lorenzo` / `masterlog80` | Admin account + key source |
+| `ai_access_user` / `ai_access_ssh_public_key` | `ai` / `group_vars/ai_access.yml` | Dedicated AI account and SSH public key, loaded only for `[ai_access]` hosts |
 | `zsh_users` | `lorenzo` + `root` | Who gets Oh My Zsh |
 | `subnet_prefix` / `gateway` | `24` / `192.168.10.1` | Static IP defaults |
 
-Per-role files: `group_vars/k3s_master.yml` (K3S version/control-plane flags, taint effect, `fluxcd_version`, `helm_version`), `docker_nodes.yml` (`docker_channel`, `docker_packages`), and `nvme_present` role defaults (`nvme_device`, `nvme_partition`, `nvme_mount_path`). `group_vars/k3s_nodes.yml` configures the agent endpoint/version/data directory; supply `k3s_agent_token` only through encrypted Ansible Vault or Semaphore's secret Variable Group. `host_vars/<node>.yml` overrides `static_ip` per host.
+Per-role files: `group_vars/ai_access.yml` (AI username and public SSH key), `group_vars/k3s_master.yml` (K3S version/control-plane flags, taint effect, `fluxcd_version`, `helm_version`), `docker_nodes.yml` (`docker_channel`, `docker_packages`), and `nvme_present` role defaults (`nvme_device`, `nvme_partition`, `nvme_mount_path`). `group_vars/k3s_nodes.yml` configures the agent endpoint/version/data directory; supply `k3s_agent_token` only through encrypted Ansible Vault or Semaphore's secret Variable Group. `host_vars/<node>.yml` overrides `static_ip` per host.
 
 ---
 
@@ -88,6 +91,7 @@ One playbook (`site.yml`), one play per role. A host's role(s) come from its inv
 | Play | Group | Does |
 |---|---|---|
 | Baseline | `all` | Updates, packages, swap, timezone, NTP, DNS, udev rules, disabled services, users, SSH hardening, zsh, console login, static IP, hostname |
+| Local AI access | `ai_access` | Creates the `ai` account, installs its public key, and grants passwordless full sudo |
 | K3S Agent | `k3s_nodes` | Installs K3S Agent and joins the configured control plane; requires `/mnt/K3S` mounted and secret `k3s_agent_token` |
 | Docker | `docker_nodes` | Installs Docker Engine + Compose |
 | NVMe storage | `nvme_present` | Safely prepares a blank NVMe disk as ext4 and mounts it at `/mnt/K3S` |
@@ -109,7 +113,7 @@ K3S server installation runs only for hosts in `[k3s_master]`. Hosts in `[k3s_no
 | `PermitRootLogin` | `no` (after bootstrap) |
 | `PasswordAuthentication`, `KbdInteractiveAuthentication`, `ChallengeResponseAuthentication`, `PermitEmptyPasswords` | `no` |
 | `PubkeyAuthentication` | `yes` |
-| `AllowUsers` | `lorenzo` only |
+| `AllowUsers` | `lorenzo` plus `ai` on `[ai_access]` hosts |
 
 **Secrets — never committed in plaintext:**
 
@@ -128,6 +132,8 @@ ansible-playbook site.yml --ask-vault-pass --ask-become-pass
 
 The run fails fast if either hash is missing or isn't a real crypt hash. `additional_authorized_keys` in the vault gives a fallback if GitHub is unreachable when fetching `lorenzo`'s key.
 
+**Local AI account:** add a host to `[ai_access]` in `inventory/hosts.ini` to provision the `ai` account. Its RSA 4096-bit public key lives in `group_vars/ai_access.yml`; the matching encrypted private key and strong passphrase must stay on the AI machine and must never be committed. Keep the private key encrypted and load it into a dedicated `ssh-agent` when needed. The account is a full administrator (`sudo` group plus `NOPASSWD: ALL`), so possession or use of its key grants root-equivalent access. Its authorized key disables agent forwarding, TCP forwarding, X11 forwarding and user RC execution, while retaining normal shell/PTY access.
+
 ---
 
 ## Tags
@@ -141,6 +147,7 @@ The run fails fast if either hash is missing or isn't a real crypt hash. `additi
 | `docker` | `docker_nodes` | Docker install |
 | `nvme_present` | `nvme_present` | NVMe partition, filesystem and mount |
 | `fluxcd`, `helm` | `k3s_master` | just Flux / just Helm |
+| `ai_access` | `ai_access` | provision the full-sudo AI account and SSH key |
 | `role_1` / `role_2` / `role_3` | matching group | placeholder task |
 
 ```bash

@@ -75,7 +75,7 @@ Every operation below runs with `become: true` (root privilege for the task, obt
 39. **Add additional SSH public keys** for `{{ admin_user }}` from `additional_authorized_keys` (no-op when the list is empty)
 40. **Set root's shell to zsh** (for local/console use only — root never gets SSH access after bootstrap)
 41. **Read the passwd database** (`getent`)
-42. **Determine non-root / non-admin regular users to remove** — any account with UID ≥ 1000 other than `nobody` and `{{ admin_user }}` (e.g. a default `ubuntu`/`orangepi` user)
+42. **Determine non-root / non-admin regular users to remove** — any account with UID ≥ 1000 other than `nobody`, `{{ admin_user }}`, and `{{ ai_access_user | default('') }}` (e.g. a default `ubuntu`/`orangepi` user)
 43. **Gracefully stop processes** for users about to be deleted (`SIGTERM`; "no matching process" is not an error)
 44. **Wait briefly** (3 seconds) for those processes to exit
 45. **Force-kill remaining processes** for the same users (`SIGKILL`; same tolerance)
@@ -88,7 +88,7 @@ Every operation below runs with `become: true` (root privilege for the task, obt
 50. **Disable keyboard-interactive authentication** (`KbdInteractiveAuthentication no` — closes a PAM gap that `PasswordAuthentication no` alone doesn't close) → **Restart sshd**
 51. **Disable challenge-response authentication** (`ChallengeResponseAuthentication no`, legacy alias for the same thing, for older OpenSSH) → **Restart sshd**
 52. **Disable empty-password logins** (`PermitEmptyPasswords no`) → **Restart sshd**
-53. **Restrict SSH logins to `{{ admin_user }}` only** (`AllowUsers lorenzo`) → **Restart sshd**
+53. **Restrict SSH logins to `{{ admin_user }}` and, on `[ai_access]` hosts, `{{ ai_access_user }}`** (`AllowUsers lorenzo [ai]`) → **Restart sshd**
 54. **Raise `MaxAuthTries` to 20 for `{{ admin_user }}`** (a `Match User lorenzo` block appended at the true end of `sshd_config`) — avoids sshd dropping the connection with "too many authentication failures" before it reaches a valid key, which can happen when an SSH agent offers many keys → **Restart sshd**
 
 ### 11. Zsh — for every user in `zsh_users` (default: `{{ admin_user }}` and `root`)
@@ -180,3 +180,14 @@ Runs after the NVMe storage play, only on hosts in \`[k3s_nodes]\`.
 5. Run the installer with \`K3S_URL\`, the secret \`K3S_TOKEN\`, and \`INSTALL_K3S_EXEC="agent --data-dir /mnt/K3S/"\`. The install command suppresses output to avoid exposing the token and is skipped when the agent service already exists.
 6. Ensure the \`k3s-agent\` service is enabled and running.
 
+## PLAY 9 — Local AI SSH access (`hosts: ai_access`, tag `ai_access`)
+
+Runs only on hosts listed in `[ai_access]`.
+
+1. Create the dedicated `ai` account with a locked local password and a home directory.
+2. Add the account to the `sudo` group.
+3. Install the public key from `group_vars/ai_access.yml`; agent forwarding, TCP forwarding, X11 forwarding and user RC execution are disabled for this key.
+4. Install a validated `/etc/sudoers.d/ai` rule granting passwordless full sudo (`NOPASSWD: ALL`). This is root-equivalent access.
+5. The baseline SSH hardening allows `ai` in `AllowUsers` only on hosts in `[ai_access]`. The baseline user cleanup also preserves this account on subsequent runs.
+
+The private key and passphrase are never stored in this repository. Keep the encrypted private key on the local-AI machine and unlock it through a dedicated SSH agent.
