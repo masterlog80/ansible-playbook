@@ -1255,7 +1255,8 @@
     - name: Grant the AI account passwordless full sudo
       ansible.builtin.copy:
         dest: "/etc/sudoers.d/{{ ai_access_user }}"
-        content: "{{ ai_access_user }} ALL=(ALL:ALL) NOPASSWD: ALL\\n"
+        content: |
+          {{ ai_access_user }} ALL=(ALL:ALL) NOPASSWD: ALL
         owner: root
         group: root
         mode: "0440"
