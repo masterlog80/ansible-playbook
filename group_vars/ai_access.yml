@@ -1,0 +1,6 @@
+---
+# Dedicated SSH identity for the local AI.
+# The public key is safe to store in this repository; NEVER commit its private
+# key or passphrase. The private key must remain on the local-AI host.
+ai_access_user: ai
+ai_access_ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOezrXTILxhRLjt80m1uHxnaE3Mp7kKxoor/X2zgHWOO local-ai"
