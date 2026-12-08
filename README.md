@@ -61,6 +61,7 @@ ansible-playbook site.yml --check --diff     # dry run
 ansible-playbook site.yml                    # apply baseline + roles for every host
 ansible-playbook site.yml --limit node4      # just one host
 ansible-playbook site.yml --tags docker      # just one role, all hosts in it
+ansible-playbook site.yml --tags ai_access  # provision AI access on opted-in hosts
 ```
 
 ---
