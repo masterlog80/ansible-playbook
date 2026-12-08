@@ -33,6 +33,7 @@
 # Only Docker nodes:          ansible-playbook site.yml --tags docker
 # Only K3S control-plane:      ansible-playbook site.yml --tags k3s_master
 # Only K3S agents:              ansible-playbook site.yml --tags k3s_agent
+# Only local AI access:         ansible-playbook site.yml --tags ai_access
 # Only role_1/2/3 nodes:       ansible-playbook site.yml --tags role_1
 # Only NVMe nodes:             ansible-playbook site.yml --tags nvme_present
 # Just one host:               ansible-playbook site.yml --limit node1
