@@ -500,7 +500,6 @@
       ansible.builtin.set_fact:
         users_to_delete_list: >-
           {{ ansible_facts.getent_passwd | dict2items
-             | rejectattr('key', 'in', ['nobody', admin_user])
              | rejectattr('value.1', 'in', range(0, 1000) | map('string') | list)
              | rejectattr('key', 'in', ['nobody', admin_user, ai_access_user | default('')])
              | map(attribute='key') | list }}
@@ -636,11 +635,11 @@
 
     # Defense in depth: even though non-admin users are deleted (task
     # above) and root can't SSH in at all, explicitly restrict SSH logins
-    # to {{ admin_user }} only. insertafter anchors this to a directive
+    # to {{ admin_user }} (plus the AI account on opted-in hosts). insertafter anchors this to a directive
     # that's guaranteed to already exist above the MaxAuthTries "Match
     # User" block further down, so this stays a global (not Match-scoped)
     # directive regardless of run order.
-    - name: Restrict SSH logins to the admin user only
+    - name: Restrict SSH logins to configured users
       ansible.builtin.lineinfile:
         path: /etc/ssh/sshd_config
         regexp: '^AllowUsers'
