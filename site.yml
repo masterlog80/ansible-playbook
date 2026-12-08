@@ -479,11 +479,30 @@
           ([lorenzo_access] or [lorenzo_password_access]).
       tags: [baseline, users]
 
+    # Keep the SSH directory private and owned by the account that uses it.
+    - name: Ensure {{ admin_user }}'s SSH directory has secure ownership and permissions
+      ansible.builtin.file:
+        path: "/home/{{ admin_user }}/.ssh"
+        state: directory
+        owner: "{{ admin_user }}"
+        group: "{{ admin_user }}"
+        mode: "0700"
+      tags: [baseline, users]
+
     - name: Install Lorenzo's SSH public key for {{ admin_user }}
       ansible.posix.authorized_key:
         user: "{{ admin_user }}"
         key: "{{ lorenzo_ssh_public_key }}"
         state: present
+      tags: [baseline, users]
+
+    - name: Ensure {{ admin_user }}'s authorized_keys has secure ownership and permissions
+      ansible.builtin.file:
+        path: "/home/{{ admin_user }}/.ssh/authorized_keys"
+        state: file
+        owner: "{{ admin_user }}"
+        group: "{{ admin_user }}"
+        mode: "0600"
       tags: [baseline, users]
 
     - name: Set root's shell to zsh
