@@ -52,6 +52,9 @@ Add the host to `inventory/hosts.ini` under `[nodes]`, exactly one Lorenzo SSH a
 [nodes]
 node4  ansible_host=192.168.10.13  ansible_user=lorenzo
 
+[lorenzo_access]
+node4
+
 [docker_nodes]
 node4
 ```
