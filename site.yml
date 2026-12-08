@@ -467,42 +467,22 @@
         validate: visudo -cf %s
       tags: [baseline, users]
 
-    # Each managed host must opt into exactly one lorenzo key identity.
-    # The public key is selected by its GitHub key ID; GitHub's public keys
-    # endpoint does not expose key titles, so IDs are pinned in group_vars.
-    - name: Fetch the selected GitHub SSH public keys
-      ansible.builtin.uri:
-        url: "https://api.github.com/users/masterlog80/keys"
-        method: GET
-        headers:
-          Accept: application/vnd.github+json
-          X-GitHub-Api-Version: "2022-11-28"
-        return_content: true
-        status_code: 200
-      delegate_to: localhost
-      become: false
-      register: github_ssh_keys
-      tags: [baseline, users]
-
-    - name: Verify the selected GitHub SSH key exists
+    # The inventory group selects a literal public key from group_vars.
+    # The private key (and any passphrase) stays on the SSH client.
+    - name: Verify Lorenzo's SSH public key is configured
       ansible.builtin.assert:
         that:
-          - >-
-            (github_ssh_keys.json
-             | selectattr('id', 'equalto', lorenzo_github_key_id)
-             | list | length) == 1
+          - lorenzo_ssh_public_key is defined
+          - lorenzo_ssh_public_key is match('^ssh-rsa ')
         fail_msg: >-
-          GitHub SSH key ID {{ lorenzo_github_key_id }} was not found in
-          https://api.github.com/users/masterlog80/keys. No SSH key was installed.
+          Define lorenzo_ssh_public_key in the host's selected group_vars file
+          ([lorenzo_access] or [lorenzo_password_access]).
       tags: [baseline, users]
 
-    - name: Install the selected GitHub SSH key for {{ admin_user }}
+    - name: Install Lorenzo's SSH public key for {{ admin_user }}
       ansible.posix.authorized_key:
         user: "{{ admin_user }}"
-        key: >-
-          {{ github_ssh_keys.json
-             | selectattr('id', 'equalto', lorenzo_github_key_id)
-             | map(attribute='key') | first }}
+        key: "{{ lorenzo_ssh_public_key }}"
         state: present
       tags: [baseline, users]
 
