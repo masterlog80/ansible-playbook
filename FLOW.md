@@ -67,9 +67,9 @@ Every operation below runs with `become: true` (root privilege for the task, obt
 33. **Stop and disable `nvmf-autoconnect`** (missing service tolerated, same as above)
 
 ### 9. User management
-34. **Ensure password hashes are provided** — asserts `root_password_hash` and `admin_user_password_hash` exist and are crypt hashes (`$6$...`), failing fast with instructions otherwise (they come from the encrypted `group_vars/all/vault.yml`)
+34. **Ensure the admin password hash is provided** — asserts `admin_user_password_hash` exists and is a crypt hash (`$6$...`), failing fast with instructions otherwise (it comes from the encrypted `group_vars/all/vault.yml`)
 35. **Create admin user** `{{ admin_user }}` (`lorenzo`) — shell `/bin/zsh`, home directory created, password set from `admin_user_password_hash` (used for local console login only)
-36. **Set root password** from `root_password_hash`
+36. **Leave root's password unchanged** — it is configured manually outside Ansible; the baseline never resets it
 37. **Grant the admin user sudo** (`/etc/sudoers.d/lorenzo`, validated with `visudo -cf`): `ALL=(ALL) ALL` plus `Defaults:lorenzo rootpw` — sudo authenticates with the **root** password; there is no `NOPASSWD`
 38. **Verify the selected literal public SSH key is configured** — the pre-task requires `lorenzo_ssh_public_key` to be defined and to contain an RSA public key.
 39. **Select the key through inventory group variables** — `[lorenzo_access]` loads the key for GitHub key ID `169939137` (no passphrase); `[lorenzo_password_access]` loads the public half of key ID `169942370` (passphrase-protected). The pre-task fails before host changes unless the host belongs to exactly one of these groups.
@@ -153,7 +153,7 @@ Each runs after PLAY 3, only on hosts in its matching inventory group (`[role_1]
 
 ## Notes on ordering that matter
 
-- **SSH lockdown (baseline steps 48–55) runs *after* user creation, password setup, sudo rules and key installation (steps 38–40).** This is deliberate: the very first run on a brand-new node connects as `root` + password (since `{{ admin_user }}` doesn't exist yet to connect as), and that run needs to create `{{ admin_user }}`, install its key, set the passwords and sudo rules *before* disabling root SSH — otherwise the node would be locked out mid-run. See README's "SSH access" section for the full two-phase credential model.
+- **SSH lockdown (baseline steps 48–55) runs *after* user creation, admin password setup, sudo rules and key installation (steps 38–40).** This is deliberate: the very first run on a brand-new node connects as `root` + password (since `{{ admin_user }}` doesn't exist yet to connect as), and that run needs to create `{{ admin_user }}`, install its key, set the admin password and sudo rules *before* disabling root SSH — otherwise the node would be locked out mid-run. See README's "SSH access" section for the full two-phase credential model.
 - **The `Match User {{ admin_user }}` MaxAuthTries block (step 54) is always the last thing appended to `sshd_config`.** Any future task that edits `sshd_config` must come *before* it (or use `insertafter`/an anchor to a known earlier directive) — anything appended after it via a bare `blockinfile`/`lineinfile` default (EOF) would be incorrectly scoped inside that `Match` block instead of applying globally. Step 53 (`AllowUsers`) already does this correctly, anchored with `insertafter: '^PasswordAuthentication'`.
 - **A host can belong to more than one role group** (`k3s_nodes`, `docker_nodes`, `k3s_master`, `nvme_present`, `role_1`–`role_3`), and gets every matching play in order. K3S installation is performed only in `[k3s_master]`; `[k3s_nodes]` is reserved for worker/agent nodes, whose installation and cluster joining are not automated by this playbook.
 
