@@ -97,19 +97,17 @@
           can harden SSH access.
       tags: [baseline, users]
 
-    - name: Ensure password hashes are provided (as crypt hashes, not plaintext)
+    - name: Ensure the admin password hash is provided (as a crypt hash, not plaintext)
       ansible.builtin.assert:
         that:
-          - root_password_hash is defined
           - admin_user_password_hash is defined
-          - root_password_hash is match('^\\$[0-9a-z]+\\$')
           - admin_user_password_hash is match('^\\$[0-9a-z]+\\$')
         fail_msg: >-
-          root_password_hash and admin_user_password_hash must be supplied as
-          SHA-512 crypt hashes (starting with $6$). In Semaphore, attach the
-          playbook-secrets Variable Group and define both as secret variables
-          of type "Variable" (Ansible extra vars), not "Environment variable".
-          See SETTINGS.md and group_vars/all/vault.yml.example.
+          admin_user_password_hash must be supplied as a SHA-512 crypt hash
+          (starting with $6$). In Semaphore, attach the playbook-secrets
+          Variable Group and define it as a secret variable of type "Variable"
+          (Ansible extra var), not "Environment variable". See SETTINGS.md and
+          group_vars/all/vault.yml.example.
       tags: [baseline, users]
 
   tasks:
@@ -442,15 +440,10 @@
         state: present
       tags: [baseline, users]
 
-    # Root's password is set to a known value from the vault. sudo is then
-    # told (rootpw, below) to ask for THIS password rather than the invoking
-    # user's own, so Ansible must supply it as ansible_become_password.
-    - name: Set root password
-      ansible.builtin.user:
-        name: root
-        password: "{{ root_password_hash }}"
-        update_password: always
-      tags: [baseline, users]
+    # Root's password is managed manually/out-of-band. Do not set it here:
+    # normal playbook runs must never overwrite a password changed by an
+    # administrator or by the local AI account. sudo's rootpw setting below
+    # authenticates lorenzo against the current root password.
 
     # sudo requires authentication (no NOPASSWD), and "rootpw" makes it check
     # the ROOT password instead of {{ admin_user }}'s own. Scoped to this user
