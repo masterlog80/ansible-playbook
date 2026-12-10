@@ -38,7 +38,7 @@ An Ansible playbook that bootstraps a fleet of Debian/Ubuntu nodes from a fresh 
 |---|---|
 | Ansible + collections | `pip install ansible && ansible-galaxy collection install -r requirements.yml` |
 | Managed hosts | Debian 11+ or Ubuntu 20.04+, Python 3 at `/usr/bin/python3` |
-| First SSH access | `root` + the node's built-in default password (see "Security") |
+| First SSH access | Pre-created `lorenzo` account + its SSH key; current root password supplied as Become password |
 
 ### Clone & run
 
@@ -109,7 +109,7 @@ K3S server installation runs only for hosts in `[k3s_master]`. Hosts in `[k3s_no
 
 ## Security
 
-**Two-phase auth:** a brand-new node only has a known `root` password, so bootstrap connects as `root` + that password. That one run creates the admin user (`lorenzo`), installs the GitHub SSH key selected by its inventory group, sets the admin user's local password, and locks `sshd` down for good — after that, `root` can never SSH in again, and every later run connects as `lorenzo` + the matching private key.
+**Pre-provisioned access:** before the first playbook run, manually configure the node's IP address, create `lorenzo`, set the root password, and install the selected SSH public key. Semaphore connects as `lorenzo` with that key and supplies the current root password as its Become password. The baseline enforces the admin account configuration, installs/ensures the key, and disables root SSH login. It never changes root's password.
 
 `lorenzo`'s sudo is `ALL=(ALL) ALL` + `Defaults:lorenzo rootpw` — sudo asks for the **root** password, not passwordless. Ansible/Semaphore must hold the SSH key and the current root password (as its Become password); the playbook does not manage or reset the root password.
 
@@ -130,7 +130,7 @@ K3S server installation runs only for hosts in `[k3s_master]`. Hosts in `[k3s_no
 ```bash
 openssl passwd -6 'the-admin-password'         # generate the admin user's password hash
 cp group_vars/all/vault.yml.example group_vars/all/vault.yml
-$EDITOR group_vars/all/vault.yml               # paste the hashes in
+$EDITOR group_vars/all/vault.yml               # set the admin hash and K3S token as needed
 ansible-vault encrypt group_vars/all/vault.yml
 ansible-playbook site.yml --ask-vault-pass --ask-become-pass
 ```
