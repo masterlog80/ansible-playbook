@@ -2,7 +2,7 @@
 
 This document covers the Semaphore-side setup needed to run `ansible-playbook` (this
 repo, private) against your nodes: deploying Semaphore on K3S, giving it access to the
-private repo, the credentials for the two-phase bootstrap model, the secret variables,
+private repo, the credentials for connecting as `lorenzo` and escalating with the root password, the secret variables,
 and the task templates. For what the playbook itself does, see
 [README.md](README.md) and [FLOW.md](FLOW.md).
 
@@ -40,14 +40,14 @@ Templates) is scoped to this one project.
 
 ## 3. Key Store — four entries
 
-`ansible-playbook` is private, and the bootstrap model needs two *different* SSH
-credentials (root+password, then `{{ admin_user }}`+key) plus a separate git-access
-credential. Create all four under **Key Store**:
+`ansible-playbook` is private. Since each node is prepared manually with its IP address,
+`lorenzo` account and SSH key before Ansible runs, Semaphore needs the `lorenzo` SSH key
+(with the current root password as its Become password) plus a separate git-access
+credential. Create these entries under **Key Store**:
 
 | Name | Type | Contents | Used for |
 |------|------|----------|----------|
 | `git-deploy-key` | SSH Key | A **read-only deploy key** for `masterlog80/ansible-playbook` (see 3a) | Cloning the repo itself |
-| `bootstrap-root` | Login/Password | User `root`, password = the node's built-in default password | The one-time bootstrap run on a brand-new node |
 | `lorenzo-key` | SSH Key | User `{{ admin_user }}` (`lorenzo`), the private key matching the public key published at `https://github.com/<admin_github_user>.keys`, **Become password** = the plaintext root password | Every run after bootstrap |
 
 ### 3a. Creating the git deploy key
@@ -62,13 +62,14 @@ Add `semaphore_deploy_key.pub` as a **Deploy key** (read-only is enough) on
 A PAT with `repo` scope works too if you'd rather not manage a deploy key, but a
 single-repo read-only deploy key is the narrower-scoped option.
 
-### 3b. Why two SSH credentials for the nodes
+### 3b. Node SSH and privilege escalation
 
-This mirrors the model in README's "SSH access" section: a truly fresh node only has a
-known password for `root`; `{{ admin_user }}` doesn't exist yet to have a password of
-its own. The bootstrap run creates `{{ admin_user }}`, installs its key, and locks
-`sshd` down (including disabling root SSH for good) — after that, only `lorenzo-key`
-works, and `bootstrap-root` can never connect to that node again.
+Before running Ansible, manually configure the node's IP address, create the `lorenzo`
+account, and install the selected public SSH key. Semaphore then connects directly as
+`lorenzo` using `lorenzo-key`. Set the credential's **Become password** to the node's
+current root password: `Defaults:lorenzo rootpw` makes sudo authenticate against root's
+password. The playbook keeps root SSH login disabled and does not change the root
+password.
 
 ---
 
@@ -102,7 +103,6 @@ process environment and do not automatically become Ansible playbook variables.
 
 | Variable | Value |
 |----------|-------|
-| `root_password_hash` | **Variable** secret; output of `openssl passwd -6` |
 | `admin_user_password_hash` | **Variable** secret; output of `openssl passwd -6` |
 
 (If you'd rather keep using the encrypted `vault.yml` from the repo instead, that also
@@ -115,8 +115,9 @@ password entirely.)
 
 Attach `playbook-secrets` to the Ansible task template under **Variable Groups**.
 In older Semaphore UI/API terminology this association may be labelled **Environment**.
-Confirm that the template is actually using this group; otherwise Ansible will not
-receive the two password hashes.
+Confirm that the template is actually using this group; it supplies
+`admin_user_password_hash`. The root password is supplied separately through the
+`lorenzo-key` credential's **Become password** field.
 
 ---
 
@@ -124,12 +125,10 @@ receive the two password hashes.
 
 Create one template per operation. All of them use **Repository:** `ansible-playbook`,
 **Inventory:** the one from step 5, **Environment:** `default` (step 7), **Playbook:**
-`site.yml` — only the **SSH Key**, **tags**, and (for bootstrap) inventory override
-differ:
+`site.yml` — the **SSH Key** and **tags** differ:
 
 | Template | SSH Key | Extra options |
 |----------|---------|----------------|
-| **Bootstrap (new node)** | `bootstrap-root` | `--limit <new-node>` (run once per new node); override the connecting user to `root` for this template |
 | **Full run (baseline + roles)** | `lorenzo-key` | none — applies baseline plus whichever role(s) each host belongs to |
 | **K3S only** | `lorenzo-key` | `--tags k3s` |
 | **Docker only** | `lorenzo-key` | `--tags docker` |
@@ -142,9 +141,12 @@ role") — one row per tag, `lorenzo-key` credential, no other changes.
 
 ## 9. Onboarding a new node — the actual click-through
 
-1. Add the node to `inventory/hosts.ini` and a matching `host_vars/<name>.yml` (PR, per
-   README).
-2. Run **Bootstrap (new node)**, limited to that host.
-3. From then on, use **Full run** (or a role-specific template) for that node — it now
-   authenticates with `lorenzo-key`, and `bootstrap-root` will no longer be able to
-   reach it (root SSH is disabled by the bootstrap run itself).
+1. Manually configure the node's IP address and create the `lorenzo` account.
+2. Add the selected `lorenzo` SSH public key (the same key configured in the inventory
+   group) to `/home/lorenzo/.ssh/authorized_keys`.
+3. Set the node's root password manually, then add the host to `inventory/hosts.ini`
+   and create `host_vars/<name>.yml` (PR, per README).
+4. Configure `lorenzo-key` in Semaphore with the matching private key and set its
+   **Become password** to the current root password.
+5. Run **Full run** (or a role-specific template). The playbook leaves root's password
+   unchanged; if you later change it manually, update the Semaphore Become password too.
