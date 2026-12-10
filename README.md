@@ -20,7 +20,7 @@ An Ansible playbook that bootstraps a fleet of Debian/Ubuntu nodes from a fresh 
 - 🌐 **DNS** – `systemd-resolved` with custom servers, stub listener disabled for local-resolver compatibility
 - 🔌 **udev rules** – GSM modem (Qualcomm) + UPS (OMRON, APC)
 - 🔇 **Disabled services** – `sysstat` (+ its logs) and `nvmf-autoconnect`
-- 👤 **User management** – deletes stray non-admin users, creates the admin user, sets root's password
+- 👤 **User management** – deletes stray non-admin users, creates the admin user; root's password is managed manually and left untouched
 - 🤖 **Local AI access** – `[ai_access]` provisions a dedicated `ai` account with its own SSH public key and full passwordless sudo
 - 🔑 **Lorenzo SSH access** – choose exactly one inventory group, `[lorenzo_access]` or `[lorenzo_password_access]`, to install the corresponding static public key for the `lorenzo` admin account
 - 🔒 **SSH lockdown** – key-only, no root login, `AllowUsers`, and the companion hardening that closes what those two settings alone leave open. See "Security" below
@@ -109,9 +109,9 @@ K3S server installation runs only for hosts in `[k3s_master]`. Hosts in `[k3s_no
 
 ## Security
 
-**Two-phase auth:** a brand-new node only has a known `root` password, so bootstrap connects as `root` + that password. That one run creates the admin user (`lorenzo`), installs the GitHub SSH key selected by its inventory group, sets both passwords, and locks `sshd` down for good — after that, `root` can never SSH in again, and every later run connects as `lorenzo` + the matching private key.
+**Two-phase auth:** a brand-new node only has a known `root` password, so bootstrap connects as `root` + that password. That one run creates the admin user (`lorenzo`), installs the GitHub SSH key selected by its inventory group, sets the admin user's local password, and locks `sshd` down for good — after that, `root` can never SSH in again, and every later run connects as `lorenzo` + the matching private key.
 
-`lorenzo`'s sudo is `ALL=(ALL) ALL` + `Defaults:lorenzo rootpw` — sudo asks for the **root** password, not passwordless. Trade-off: whatever runs Ansible must hold both the SSH key and the root password, but nobody — including someone at the physical console — reaches root without knowing that password.
+`lorenzo`'s sudo is `ALL=(ALL) ALL` + `Defaults:lorenzo rootpw` — sudo asks for the **root** password, not passwordless. Ansible/Semaphore must hold the SSH key and the current root password (as its Become password); the playbook does not manage or reset the root password.
 
 | sshd setting | Value |
 |---|---|
@@ -124,18 +124,18 @@ K3S server installation runs only for hosts in `[k3s_master]`. Hosts in `[k3s_no
 
 | Variable | Lives in | Used for |
 |---|---|---|
-| `root_password_hash`, `admin_user_password_hash` | encrypted `group_vars/all/vault.yml` | Node passwords (crypt hashes) |
+| `admin_user_password_hash` | encrypted `group_vars/all/vault.yml` | Admin user's local/console password (crypt hash) |
 | `ansible_become_password` | `--ask-become-pass`, Semaphore's Become-password field, or the vault | sudo, every run after bootstrap |
 
 ```bash
-openssl passwd -6 'the-root-password'          # generate a hash for each password
+openssl passwd -6 'the-admin-password'         # generate the admin user's password hash
 cp group_vars/all/vault.yml.example group_vars/all/vault.yml
 $EDITOR group_vars/all/vault.yml               # paste the hashes in
 ansible-vault encrypt group_vars/all/vault.yml
 ansible-playbook site.yml --ask-vault-pass --ask-become-pass
 ```
 
-The run fails fast if either hash is missing or isn't a real crypt hash. Every managed host must belong to exactly one of `[lorenzo_access]` or `[lorenzo_password_access]`. The corresponding literal public key is stored in `group_vars/lorenzo_access.yml` or `group_vars/lorenzo_password_access.yml` and installed from the `lorenzo_ssh_public_key` variable; no GitHub API request is made during a playbook run. The no-passphrase public key corresponds to GitHub key ID `169939137` (fingerprint `SHA256:pFjLUq/ouWkusEq4J6QcO7rpsltk4bN8QVNvAt7nEo4`); the passphrase-protected public key corresponds to ID `169942370` (fingerprint `SHA256:TbPErsVS6wRdaz3s8P9oSwf+wr/JGC8fKnexIp/DoDM`). The passphrase protects the private key on the client; the server stores only its public key. The selected key is added without deleting other existing authorized keys. Ansible also enforces `/home/lorenzo/.ssh` ownership as `lorenzo:lorenzo` with mode `0700`, and `authorized_keys` ownership as `lorenzo:lorenzo` with mode `0600`, so the account can read its keys and other users cannot access them. The `ssh-import-id` package remains available for manual use.
+The run fails fast if the admin password hash is missing or isn't a real crypt hash. Root's password is set manually on each host and is never changed by this playbook. For every normal run, Semaphore's `lorenzo-key` credential must provide the current root password as its **Become password** (`ansible_become_password`), because `Defaults:lorenzo rootpw` makes sudo authenticate against root's password. Every managed host must belong to exactly one of `[lorenzo_access]` or `[lorenzo_password_access]`. The corresponding literal public key is stored in `group_vars/lorenzo_access.yml` or `group_vars/lorenzo_password_access.yml` and installed from the `lorenzo_ssh_public_key` variable; no GitHub API request is made during a playbook run. The no-passphrase public key corresponds to GitHub key ID `169939137` (fingerprint `SHA256:pFjLUq/ouWkusEq4J6QcO7rpsltk4bN8QVNvAt7nEo4`); the passphrase-protected public key corresponds to ID `169942370` (fingerprint `SHA256:TbPErsVS6wRdaz3s8P9oSwf+wr/JGC8fKnexIp/DoDM`). The passphrase protects the private key on the client; the server stores only its public key. The selected key is added without deleting other existing authorized keys. Ansible also enforces `/home/lorenzo/.ssh` ownership as `lorenzo:lorenzo` with mode `0700`, and `authorized_keys` ownership as `lorenzo:lorenzo` with mode `0600`, so the account can read its keys and other users cannot access them. The `ssh-import-id` package remains available for manual use.
 
 **Local AI account:** add a host to `[ai_access]` in `inventory/hosts.ini` to provision the `ai` account. Its RSA 4096-bit public key lives in `group_vars/ai_access.yml`; the matching encrypted private key and strong passphrase must stay on the AI machine and must never be committed. Keep the private key encrypted and load it into a dedicated `ssh-agent` when needed. The account is a full administrator (`sudo` group plus `NOPASSWD: ALL`), so possession or use of its key grants root-equivalent access. Its authorized key disables agent forwarding, TCP forwarding, X11 forwarding and user RC execution, while retaining normal shell/PTY access.
 
