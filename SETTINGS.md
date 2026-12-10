@@ -38,17 +38,17 @@ Templates) is scoped to this one project.
 
 ---
 
-## 3. Key Store — four entries
+## 3. Key Store — two entries
 
 `ansible-playbook` is private. Since each node is prepared manually with its IP address,
 `lorenzo` account and SSH key before Ansible runs, Semaphore needs the `lorenzo` SSH key
 (with the current root password as its Become password) plus a separate git-access
-credential. Create these entries under **Key Store**:
+credential. Create both entries under **Key Store**:
 
 | Name | Type | Contents | Used for |
 |------|------|----------|----------|
 | `git-deploy-key` | SSH Key | A **read-only deploy key** for `masterlog80/ansible-playbook` (see 3a) | Cloning the repo itself |
-| `lorenzo-key` | SSH Key | User `{{ admin_user }}` (`lorenzo`), the private key matching the public key published at `https://github.com/<admin_github_user>.keys`, **Become password** = the plaintext root password | Every run after bootstrap |
+| `lorenzo-key` | SSH Key | User `{{ admin_user }}` (`lorenzo`), the private key matching the public key published at `https://github.com/<admin_github_user>.keys`, **Become password** = the plaintext root password | Every run |
 
 ### 3a. Creating the git deploy key
 
@@ -96,7 +96,7 @@ password.
 Rather than shipping an `ansible-vault`-encrypted `group_vars/all/vault.yml` and giving
 Semaphore the vault password, define the same variables directly in a **Variable Group**.
 
-**Variable Groups → New → `playbook-secrets`**. Under **Secrets**, add both values
+**Variable Groups → New → `playbook-secrets`**. Under **Secrets**, add this value
 with the secret type set to **Variable** (Ansible extra variable), NOT **Environment
 variable**. This distinction matters: environment secrets are only exported to the
 process environment and do not automatically become Ansible playbook variables.
@@ -141,7 +141,7 @@ role") — one row per tag, `lorenzo-key` credential, no other changes.
 
 ## 9. Onboarding a new node — the actual click-through
 
-1. Manually configure the node's IP address and create the `lorenzo` account.
+1. Manually configure the node's IP address, create the `lorenzo` account, and set its local password.
 2. Add the selected `lorenzo` SSH public key (the same key configured in the inventory
    group) to `/home/lorenzo/.ssh/authorized_keys`.
 3. Set the node's root password manually, then add the host to `inventory/hosts.ini`
